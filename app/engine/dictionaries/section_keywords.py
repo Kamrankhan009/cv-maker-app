@@ -1,0 +1,82 @@
+SECTION_KEYWORDS: dict[str, list[str]] = {
+    "experience": [
+        "experience",
+        "work experience",
+        "professional experience",
+        "employment",
+        "work history",
+        "career",
+        "experiencia",
+        "expérience",
+    ],
+    "education": [
+        "education",
+        "academic",
+        "qualifications",
+        "studies",
+        "formación",
+        "formación académica",
+        "éducation",
+    ],
+    "skills": [
+        "skills",
+        "technical skills",
+        "core skills",
+        "competencies",
+        "expertise",
+        "habilidades",
+        "compétences",
+    ],
+    "summary": [
+        "summary",
+        "profile",
+        "about",
+        "about me",
+        "objective",
+        "professional summary",
+        "resumen",
+        "profil",
+    ],
+    "projects": [
+        "projects",
+        "personal projects",
+        "key projects",
+        "portfolio",
+        "proyectos",
+        "projets",
+    ],
+    "certificates": [
+        "certificates",
+        "certifications",
+        "licenses",
+        "credentials",
+        "certificados",
+        "certifications",
+    ],
+    "languages": [
+        "languages",
+        "language",
+        "idiomas",
+        "langues",
+    ],
+    "contact": [
+        "contact",
+        "contact me",
+        "contacto",
+        "coordonnées",
+    ],
+    "awards": [
+        "awards",
+        "honors",
+        "achievements",
+        "reconocimientos",
+    ],
+    "interests": [
+        "interests",
+        "hobbies",
+        "intereses",
+    ],
+}
+
+SIDEBAR_SECTIONS = {"photo", "contact", "skills", "languages", "interests", "certificates"}
+MAIN_SECTIONS = {"header", "summary", "experience", "education", "projects", "awards"}

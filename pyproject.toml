@@ -1,0 +1,19 @@
+[project]
+name = "backend"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "asyncpg>=0.32.0",
+    "bcrypt>=5.0.0",
+    "fastapi>=0.165.0",
+    "pydantic[email]>=2.14.3",
+    "pydantic-settings>=2.16.3",
+    "python-jose[cryptography]>=3.5.0",
+    "sqlalchemy[asyncio,syncio]>=2.1.9",
+    "uvicorn>=0.54.0",
+    "urllib3>=2.8.0",
+    "minio>=7.2.20",
+    "reportlab>=5.1.0",
+]
