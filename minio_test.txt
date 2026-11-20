@@ -1,0 +1,2 @@
+Hello from CV Maker!
+MinIO upload test successful.
