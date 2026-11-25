@@ -12,7 +12,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import minio_client
+from app.core import s3_client
 from app.core.async_io import run_sync
 from app.core.config import get_settings
 from app.models.export import Export
@@ -171,7 +171,7 @@ async def export_resume_pdf(
 
     export_id = uuid.uuid4()
     object_key = f"exports/{resume.id}/{export_id}.pdf"
-    await run_sync(minio_client.upload_bytes, object_key, pdf_bytes, "application/pdf")
+    await run_sync(s3_client.upload_bytes, object_key, pdf_bytes, "application/pdf")
 
     export = Export(
         id=export_id,

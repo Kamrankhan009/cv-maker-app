@@ -36,14 +36,15 @@ class Settings(BaseSettings):
     db_max_overflow: int = 20
     db_pool_timeout: int = 30
 
-    minio_endpoint: str = "localhost:9000"
-    minio_port: int | None = None
-    minio_access_key: str = "minioadmin"
-    minio_secret_key: str = "minioadmin"
-    minio_bucket: str = "cvmaker"
-    minio_secure: bool = False
-    minio_public_url: str = "http://localhost:9000"
-    minio_allow_public_fallback: bool = False
+    # AWS S3 (or S3-compatible). Leave S3_ENDPOINT_URL empty for real AWS.
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+    s3_bucket: str = ""
+    s3_region: str = "us-east-1"
+    s3_endpoint_url: str = ""  # e.g. https://s3.amazonaws.com or custom; empty = AWS default
+    s3_public_url: str = ""  # optional CDN / public base for object links
+    s3_addressing_style: str = "auto"  # auto | virtual | path
+    s3_allow_public_fallback: bool = False
 
     redis_url: str = "redis://localhost:6379"
 

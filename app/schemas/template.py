@@ -108,11 +108,13 @@ class TemplateJson(BaseModel):
 class TemplateCreateMeta(BaseModel):
     name: str | None = None
     tags: list[str] = Field(default_factory=list)
+    category: str | None = Field(default=None, max_length=100)
 
 
 class TemplatePatch(BaseModel):
     name: str | None = None
     tags: list[str] | None = None
+    category: str | None = Field(default=None, max_length=100)
     template_json: TemplateJson | None = None
     status: TemplateStatus | None = None
 
@@ -127,6 +129,7 @@ class TemplateSummaryOut(BaseModel):
     engine_version: str | None
     confidence: float | None
     tags: list[str]
+    category: str | None = None
     preview_url: str | None = None
     created_at: datetime
     updated_at: datetime
@@ -142,6 +145,7 @@ class TemplateOut(BaseModel):
     engine_version: str | None
     confidence: float | None
     tags: list[str]
+    category: str | None = None
     template_json: dict[str, Any] | None
     source_url: str | None = None
     preview_url: str | None = None
@@ -157,3 +161,18 @@ class TemplateListOut(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class CategoryListOut(BaseModel):
+    categories: list[str]
+
+
+class TemplateCategoryGroup(BaseModel):
+    category: str
+    items: list[TemplateSummaryOut]
+    total: int
+
+
+class TemplateGroupedOut(BaseModel):
+    categories: list[TemplateCategoryGroup]
+    total: int

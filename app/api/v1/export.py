@@ -6,7 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import require_api_key, require_device_id
-from app.core import minio_client
+from app.core import s3_client
 from app.core.db import get_db
 from app.models.export import Export
 from app.models.template import Template
@@ -50,7 +50,7 @@ async def export_pdf(
         id=export.id,
         resume_id=export.resume_id,
         format=export.format,
-        download_url=minio_client.presigned_get_url(export.object_key),
+        download_url=s3_client.presigned_get_url(export.object_key),
         expires_at=export.expires_at.isoformat(),
     )
 
@@ -75,6 +75,6 @@ async def get_export(
         id=export.id,
         resume_id=export.resume_id,
         format=export.format,
-        download_url=minio_client.presigned_get_url(export.object_key),
+        download_url=s3_client.presigned_get_url(export.object_key),
         expires_at=export.expires_at.isoformat(),
     )

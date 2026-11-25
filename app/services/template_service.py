@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import minio_client
+from app.core import s3_client
 from app.core.async_io import run_sync
 from app.core.cache import invalidate_prefix
 from app.core.config import get_settings
@@ -15,6 +15,8 @@ from app.engine.pipeline import process_template_image
 from app.models.job import Job
 from app.models.template import Template, TemplateVersion
 from app.schemas.template import (
+    TemplateCategoryGroup,
+    TemplateGroupedOut,
     TemplateOut,
     TemplatePatch,
     TemplateStatus,
@@ -23,6 +25,18 @@ from app.schemas.template import (
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
+
+UNCATEGORIZED = "uncategorized"
+
+
+def normalize_category(value: str | None) -> str | None:
+    """Trim and collapse whitespace; empty → None."""
+    if value is None:
+        return None
+    cleaned = " ".join(value.strip().split())
+    if not cleaned:
+        return None
+    return cleaned[:100]
 
 
 def _ext_for_content_type(content_type: str) -> str:
@@ -47,7 +61,8 @@ def template_to_summary(template: Template) -> TemplateSummaryOut:
         engine_version=template.engine_version,
         confidence=template.confidence,
         tags=list(template.tags or []),
-        preview_url=minio_client.presigned_get_url(template.preview_key),
+        category=template.category,
+        preview_url=s3_client.presigned_get_url(template.preview_key),
         created_at=template.created_at,
         updated_at=template.updated_at,
     )
@@ -62,9 +77,10 @@ def template_to_out(template: Template) -> TemplateOut:
         engine_version=template.engine_version,
         confidence=template.confidence,
         tags=list(template.tags or []),
+        category=template.category,
         template_json=template.json_data,
-        source_url=minio_client.presigned_get_url(template.source_key),
-        preview_url=minio_client.presigned_get_url(template.preview_key),
+        source_url=s3_client.presigned_get_url(template.source_key),
+        preview_url=s3_client.presigned_get_url(template.preview_key),
         error_message=template.error_message,
         created_at=template.created_at,
         updated_at=template.updated_at,
@@ -79,6 +95,7 @@ async def create_template_from_upload(
     name: str | None,
     tags: list[str],
     user_id: uuid.UUID | None,
+    category: str | None = None,
     process_inline: bool | None = None,
 ) -> Template:
     if process_inline is None:
@@ -87,7 +104,7 @@ async def create_template_from_upload(
     template_id = uuid.uuid4()
     ext = _ext_for_content_type(content_type)
     source_key = f"templates/{template_id}/source.{ext}"
-    await run_sync(minio_client.upload_bytes, source_key, file_bytes, content_type)
+    await run_sync(s3_client.upload_bytes, source_key, file_bytes, content_type)
 
     template = Template(
         id=template_id,
@@ -95,6 +112,7 @@ async def create_template_from_upload(
         status=TemplateStatus.processing.value,
         source_key=source_key,
         tags=tags or [],
+        category=normalize_category(category),
         created_by=user_id,
         schema_version="1.0",
         engine_version=settings.engine_version,
@@ -137,7 +155,7 @@ async def run_template_extraction(db: AsyncSession, template_id: uuid.UUID) -> T
         await db.commit()
 
     try:
-        image_bytes = await run_sync(minio_client.download_bytes, template.source_key)
+        image_bytes = await run_sync(s3_client.download_bytes, template.source_key)
         preview_key = f"templates/{template.id}/preview.jpg"
         template_json, preview_bytes = await run_sync(
             process_template_image,
@@ -145,10 +163,10 @@ async def run_template_extraction(db: AsyncSession, template_id: uuid.UUID) -> T
             name=template.name,
             preview_key=preview_key,
         )
-        await run_sync(minio_client.upload_bytes, preview_key, preview_bytes, "image/jpeg")
+        await run_sync(s3_client.upload_bytes, preview_key, preview_bytes, "image/jpeg")
         json_key = f"templates/{template.id}/template.json"
         await run_sync(
-            minio_client.upload_bytes,
+            s3_client.upload_bytes,
             json_key,
             json.dumps(template_json.model_dump(mode="json"), indent=2).encode("utf-8"),
             "application/json",
@@ -203,6 +221,7 @@ async def list_templates(
     page_size: int = 20,
     status: str | None = None,
     tag: str | None = None,
+    category: str | None = None,
 ) -> tuple[list[Template], int]:
     query = select(Template)
     count_query = select(func.count()).select_from(Template)
@@ -212,6 +231,18 @@ async def list_templates(
     if tag:
         query = query.where(Template.tags.any(tag))
         count_query = count_query.where(Template.tags.any(tag))
+    cat = normalize_category(category)
+    if cat:
+        if cat.lower() == UNCATEGORIZED:
+            query = query.where(
+                (Template.category.is_(None)) | (Template.category == "")
+            )
+            count_query = count_query.where(
+                (Template.category.is_(None)) | (Template.category == "")
+            )
+        else:
+            query = query.where(func.lower(Template.category) == cat.lower())
+            count_query = count_query.where(func.lower(Template.category) == cat.lower())
 
     total = (await db.execute(count_query)).scalar_one()
     result = await db.execute(
@@ -220,6 +251,45 @@ async def list_templates(
         .limit(page_size)
     )
     return list(result.scalars().all()), int(total)
+
+
+async def list_categories(db: AsyncSession) -> list[str]:
+    """Distinct non-empty categories for admin dropdown (case-preserved, sorted)."""
+    result = await db.execute(
+        select(Template.category)
+        .where(Template.category.is_not(None), Template.category != "")
+        .distinct()
+        .order_by(Template.category.asc())
+    )
+    return [row[0] for row in result.all() if row[0]]
+
+
+async def list_templates_grouped(
+    db: AsyncSession,
+    *,
+    status: str | None = None,
+) -> TemplateGroupedOut:
+    query = select(Template)
+    if status:
+        query = query.where(Template.status == status)
+    result = await db.execute(query.order_by(Template.created_at.desc()))
+    templates = list(result.scalars().all())
+
+    buckets: dict[str, list[TemplateSummaryOut]] = {}
+    for t in templates:
+        key = t.category.strip() if t.category and t.category.strip() else UNCATEGORIZED
+        buckets.setdefault(key, []).append(template_to_summary(t))
+
+    # Named categories A–Z, then uncategorized last
+    names = sorted(k for k in buckets if k != UNCATEGORIZED)
+    if UNCATEGORIZED in buckets:
+        names.append(UNCATEGORIZED)
+
+    groups = [
+        TemplateCategoryGroup(category=name, items=buckets[name], total=len(buckets[name]))
+        for name in names
+    ]
+    return TemplateGroupedOut(categories=groups, total=len(templates))
 
 
 async def get_template(db: AsyncSession, template_id: uuid.UUID) -> Template | None:
@@ -234,6 +304,8 @@ async def patch_template(
         template.name = payload.name
     if payload.tags is not None:
         template.tags = payload.tags
+    if "category" in payload.model_fields_set:
+        template.category = normalize_category(payload.category)
     if payload.status is not None:
         template.status = payload.status.value
     if payload.template_json is not None:
@@ -252,7 +324,7 @@ async def patch_template(
         )
         json_key = f"templates/{template.id}/template.json"
         await run_sync(
-            minio_client.upload_bytes,
+            s3_client.upload_bytes,
             json_key,
             json.dumps(data, indent=2).encode("utf-8"),
             "application/json",
@@ -267,8 +339,8 @@ async def patch_template(
 async def delete_template(db: AsyncSession, template: Template) -> None:
     for key in (template.source_key, template.preview_key):
         if key:
-            await run_sync(minio_client.delete_object, key)
-    await run_sync(minio_client.delete_object, f"templates/{template.id}/template.json")
+            await run_sync(s3_client.delete_object, key)
+    await run_sync(s3_client.delete_object, f"templates/{template.id}/template.json")
     await db.delete(template)
     await db.commit()
     invalidate_prefix("templates:")

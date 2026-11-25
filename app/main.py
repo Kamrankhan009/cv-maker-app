@@ -118,12 +118,12 @@ async def health_ready():
             ok = False
 
     try:
-        from app.core import minio_client
+        from app.core import s3_client
 
-        minio_client.ensure_bucket()
-        checks["minio"] = "ok"
+        s3_client.ensure_bucket()
+        checks["s3"] = "ok"
     except Exception as exc:
-        checks["minio"] = f"error: {type(exc).__name__}"
+        checks["s3"] = f"error: {type(exc).__name__}"
         ok = False
 
     status_code = 200 if ok else 503

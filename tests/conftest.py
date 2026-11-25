@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool
 
 import app.models  # noqa: F401
-from app.core import minio_client
+from app.core import s3_client
 from app.core.config import get_settings
 from app.core.db import Base, get_db
 from app.main import app as fastapi_app
@@ -43,7 +43,7 @@ def _test_database_url() -> str:
 TEST_DATABASE_URL = _test_database_url()
 
 
-class FakeMinioStore:
+class FakeS3Store:
     def __init__(self) -> None:
         self.objects: dict[str, tuple[bytes, str]] = {}
 
@@ -51,7 +51,7 @@ class FakeMinioStore:
         self.objects.clear()
 
 
-fake_store = FakeMinioStore()
+fake_store = FakeS3Store()
 _tables_ready = False
 
 
@@ -85,7 +85,7 @@ def _ensure_test_database_sync() -> str:
     return asyncio.run(_create())
 
 
-def _install_fake_minio(monkeypatch: pytest.MonkeyPatch) -> FakeMinioStore:
+def _install_fake_s3(monkeypatch: pytest.MonkeyPatch) -> FakeS3Store:
     store = fake_store
     store.clear()
 
@@ -104,16 +104,16 @@ def _install_fake_minio(monkeypatch: pytest.MonkeyPatch) -> FakeMinioStore:
     def presigned_get_url(object_key: str | None) -> str | None:
         if not object_key:
             return None
-        return f"http://fake-minio/{object_key}"
+        return f"http://fake-s3/{object_key}"
 
     def ensure_bucket() -> None:
         return None
 
-    monkeypatch.setattr(minio_client, "upload_bytes", upload_bytes)
-    monkeypatch.setattr(minio_client, "download_bytes", download_bytes)
-    monkeypatch.setattr(minio_client, "delete_object", delete_object)
-    monkeypatch.setattr(minio_client, "presigned_get_url", presigned_get_url)
-    monkeypatch.setattr(minio_client, "ensure_bucket", ensure_bucket)
+    monkeypatch.setattr(s3_client, "upload_bytes", upload_bytes)
+    monkeypatch.setattr(s3_client, "download_bytes", download_bytes)
+    monkeypatch.setattr(s3_client, "delete_object", delete_object)
+    monkeypatch.setattr(s3_client, "presigned_get_url", presigned_get_url)
+    monkeypatch.setattr(s3_client, "ensure_bucket", ensure_bucket)
     return store
 
 
@@ -177,7 +177,7 @@ async def engine(prepare_database: str):
 
 @pytest_asyncio.fixture
 async def client(engine, monkeypatch: pytest.MonkeyPatch) -> AsyncGenerator[AsyncClient, None]:
-    _install_fake_minio(monkeypatch)
+    _install_fake_s3(monkeypatch)
     session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
